@@ -14,6 +14,8 @@ _last_update = {k: 0 for k in _stats_cache}
 
 _itemconfig=None
 stats_items=None
+
+stats_lock = threading.Lock()
 def update_texts(canvas, w, RECT): 
     global stats_items, prev_values, _itemconfig, _stats_cache
     
@@ -68,12 +70,13 @@ class update_status:
         threading.Thread(target=self.run_space_listener, daemon=True).start()
         for mapping, cmd in listeners:
             threading.Thread(target=self.generic_listener, args=(mapping, cmd), daemon=True).start()
+
     def generic_listener(self, key_map, cmd):
         global _stats_cache, _last_update
-        cmd_str = cmd[0] if isinstance(cmd, list) else str(cmd)
-        thread_id = f"Listen-{cmd_str.split('\\')[-1]}"
+        cmd_str = cmd if isinstance(cmd, list) else str(cmd)
+        thread_id = f"Listen-{cmd_str}"
         
-        log.info(f"🟢 [Thread Start] {thread_id}")
+        # log.info(f"🟢 [Thread Start] {thread_id}")
 
         while not self.stop_event.is_set(): 
             proc = None
@@ -88,12 +91,10 @@ class update_status:
                 
                 log.debug(f"🛰 [Process Spawned] {thread_id} (PID: {proc.pid})")
 
-                while True:
+                for line in iter(proc.stdout.readline, ''):
                     if self.stop_event.is_set():
-                        proc.kill() 
                         break
                     
-                    line = proc.stdout.readline()
                     if not line:
                         break
                     
@@ -101,30 +102,35 @@ class update_status:
                         data = ujson.loads(line.strip())
                         now = time.time()
                         
-                        if now - _last_update["tim"] >= UPDATE_CFG["tim"]:
-                            _stats_cache['tim'] = time.strftime(time_format)
-                            _last_update["tim"] = now
+                        with stats_lock:
+                            if now - _last_update.get("tim", 0) >= UPDATE_CFG.get("tim", 0):
+                                _stats_cache['tim'] = time.strftime(time_format)
+                                _last_update["tim"] = now
 
-                        if "vol" in data:
-                            if now - _last_update["vol_pct"] >= UPDATE_CFG["vol_pct"]:
-                                mut_sign = '-' if data.get('mut') == '1' else ' '
-                                vol_val = int(float(data.get('vol', 0)))
-                                _stats_cache["vol_pct"] = f"{mut_sign}{vol_val}"
-                                _last_update["vol_pct"] = now
+                            if "vol" in data:
+                                if now - _last_update.get("vol_pct", 0) >= UPDATE_CFG.get("vol_pct", 0):
+                                    mut_sign = '-' if data.get('mut') == '1' else ' '
+                                    vol_val = int(float(data.get('vol', 0)))
+                                    _stats_cache["vol_pct"] = f"{mut_sign}{vol_val}"
+                                    _last_update["vol_pct"] = now
 
-                        for k, v in key_map.items():
-                            if k in data and v in UPDATE_CFG:
-                                if now - _last_update[v] >= UPDATE_CFG[v]:
-                                    _stats_cache[v] = data[k]
-                                    _last_update[v] = now
-                                    
+                            for k, v in key_map.items():
+                                if k in data and v in UPDATE_CFG:
+                                    if now - _last_update.get(v, 0) >= UPDATE_CFG[v]:
+                                        _stats_cache[v] = data[k]
+                                        _last_update[v] = now
+                                            
                     except (ujson.JSONDecodeError, ValueError):
                         continue
                 
                 if self.stop_event.is_set():
                     break
                     
-                proc.wait(timeout=0.1)
+                try:
+                    proc.wait(timeout=0.1)
+                except subprocess.TimeoutExpired:
+                    proc.terminate()
+                
                 log.warning(f"🔄 [Process Exit] {thread_id} перезапуск...")
 
             except Exception as e:
@@ -137,12 +143,12 @@ class update_status:
                     try:
                         proc.kill()
                         proc.wait(timeout=0.1)
-                        proc.stdout.close()
-                    except:
+                        if proc.stdout:
+                            proc.stdout.close()
+                    except Exception:
                         pass
 
         log.info(f"🔴 [Thread Dead] {thread_id}")
-
     def run_space_listener(self):
         self.space_client.run_loop(handler=self._update_desk_cache)
 

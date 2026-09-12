@@ -15,6 +15,7 @@ import keyboard_server
 import keyboard_manager
 import panel
 from variable import *
+from socket_client import BaseSocketClient
 import variable
 log=logger.setup_logging()
 log.info('run')
@@ -27,12 +28,12 @@ RESTART_COOLDOWN = 2
 watched_files = {}
 
 JOBS_MAP = {
-    "display_server.py": display_server.run_mouse_and_read_output,
     "keyboard_server.py": keyboard_server.run_mouse_and_read_output,
     "windows_server.py": windows_server.c_plus_plus_listener,
     "windows_controle.py": windows_controle.runmouse,
     "space_server.py": space_server.start_desktop_manager,
     "keyboard_manager.py": keyboard_manager.start_client,
+    "display_server.py": display_server.run_mouse_and_read_output,
     "panel.py": panel.main_func
 }
 
@@ -111,13 +112,8 @@ manage_sticky_keys(disable=True)
 for f in get_variable_files():
     watched_files[f] = os.path.getmtime(f)
 
-from socket_client import BaseSocketClient
 last_restart_time=0
 restart_lock = threading.Lock()
-
-import time
-import threading
-
 
 def restart_panel():
     global p, JOBS_STOP_EVENTS
@@ -191,9 +187,9 @@ def display_worker(stop_event):
     global last_restart_time
     try:
         client = BaseSocketClient(ports['get_display'], "Watchdog-Display", is_json=True)
-        log.info("📡 Поток отслеживания дисплеев подключен")
-        
         client.run_loop(handler=handle_display_event, stop_event=stop_event)
+        
+        log.info("📡 Поток отслеживания дисплеев подключен")
     except Exception as e:
         if not stop_event.is_set():
             log.error(f"❌ Ошибка сокета дисплея: {e}. Повтор через 5с...")
@@ -276,10 +272,9 @@ def start_all_threads():
 
 def main():
     try:
-        start_all_threads()
-        time.sleep(5)
 
         start_module()
+        start_all_threads()
         
         from manager import win_manager
         win_manager.start()

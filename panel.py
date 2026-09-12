@@ -165,7 +165,7 @@ def main_func(stop_event):
     canvas.pack()
 
     def check_stop():
-        log.error('work')
+        # log.error('work')
         if stop_event.is_set():
             log.info("👋 Получен сигнал остановки Tkinter. Закрываю окно...")
             root.destroy()
@@ -190,7 +190,7 @@ def main_func(stop_event):
 
     root.after(100 * (k + 1), lambda: subprocess.run([components['tools']['press'], 'packet']))
     root.after(100 * (k + 2), lambda: process_windows_data(data_queue))
-
+    root.after(100 * (k + 2), lambda: check_stop())
 
     root.mainloop()
 if __name__ == "__main__":
