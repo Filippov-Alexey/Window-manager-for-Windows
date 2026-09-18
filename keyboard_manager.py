@@ -124,11 +124,11 @@ def handle_key_press(out):
 def start_client(stop_event): # <--- Принимаем stop_event
     global win_client
     log.info(variable.display)
-    win_client = BaseSocketClient(ports['get_win'], "WinSpace-Switcher", stop_event, is_zlib=True)
+    win_client = BaseSocketClient(variable.ports['get_win'], "WinSpace-Switcher", stop_event, is_zlib=True)
     
     # 1. Создаем клиент
     client = BaseSocketClient(
-        port=ports['get_key'], 
+        port=variable.ports['get_key'], 
         name="KeyManager-Client",
         stop_event=stop_event
     )

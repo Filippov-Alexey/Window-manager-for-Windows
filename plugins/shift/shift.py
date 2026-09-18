@@ -6,6 +6,7 @@ import threading,subprocess,queue
 import ctypes
 from ctypes import wintypes
 import logger
+import variable
 log=logger.setup_logging()
 
 user32 = ctypes.windll.user32
@@ -37,7 +38,7 @@ class shift:
         self.task_queue = queue.Queue(maxsize=100) 
 
         # 🟢 Инициализируем клиент (порт get_key, работа с JSON)
-        self.client = BaseSocketClient(ports['get_key'], "Shift-Key")
+        self.client = BaseSocketClient(variable.ports['get_key'], "Shift-Key")
 
         # Запускаем потоки
         threading.Thread(target=self.run_listener, daemon=True).start()

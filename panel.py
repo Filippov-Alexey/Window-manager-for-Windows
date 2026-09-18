@@ -1,16 +1,16 @@
 from ctypes import windll
 from tkinter import Tk, Canvas
 from variable_def import *
-from manager import win_manager
+import variable
 import os
 import importlib.util
 import time
 import subprocess
-import variable
 import logger
 
 log=logger.setup_logging()
 log.info('run')
+from manager import win_manager
 log.info(os.getpid())
 def load_plugins():
     plugins = []
@@ -75,27 +75,7 @@ def shortcut(canvas,height,color):
     draw_rounded_rectangle(canvas, 550,0,800,height,5,fill=color)
     draw_rounded_rectangle(canvas, 450,0,510,height,5,fill=color)
     
-def send_updates(message, clients):
-    if clients and message:
-        for conn in list(clients):
-            try:
-                conn.sendall(message.encode('utf-8'))
-            except Exception as e:
-                clients.remove(conn)
-                log.error(f"Could_panel not send message to client: {e}")
 clients = []
-from datetime import datetime
-def handle_client(conn, addr, root):
-    """Обработчик для каждого клиента."""
-    clients.append(conn)
-    try:
-        while True:
-            send_updates(f't={datetime.now()}-{root.winfo_exists()}',clients)
-            time.sleep(1)
-    except Exception as e:
-        log.error(e)
-    finally:
-        clients.remove(conn)
 
 def set_taskbar_visible(visible=True):
     cmd = 5 if visible else 0  
@@ -110,14 +90,6 @@ def set_taskbar_visible(visible=True):
 
 import queue
 data_queue = queue.Queue() 
-
-class State:
-    last_tk_tick = time.time()
-
-state = State()
-
-icons_visible = None 
-ow = None
 
 ow = None
 icons_visible = True

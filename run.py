@@ -13,9 +13,8 @@ import windows_controle
 import space_server
 import keyboard_server
 import keyboard_manager
-import panel
-from variable import *
 from socket_client import BaseSocketClient
+from variable import *
 import variable
 log=logger.setup_logging()
 log.info('run')
@@ -26,7 +25,8 @@ p = {}
 TIMEOUT = 10
 RESTART_COOLDOWN = 2
 watched_files = {}
-
+variable.ports=get_free_ports(['get_key','get_win','get_display','get_space'])
+import panel
 JOBS_MAP = {
     "keyboard_server.py": keyboard_server.run_mouse_and_read_output,
     "windows_server.py": windows_server.c_plus_plus_listener,
@@ -38,10 +38,10 @@ JOBS_MAP = {
 }
 
 PORT_MAP = {
-    "display_server.py": ports.get('get_display'),
-    "windows_server.py": ports.get('get_win'),
-    "space_server.py": ports.get('get_space'),
-    "keyboard_server.py": ports.get('get_key')
+    "display_server.py": variable.ports.get('get_display'),
+    "windows_server.py": variable.ports.get('get_win'),
+    "space_server.py": variable.ports.get('get_space'),
+    "keyboard_server.py": variable.ports.get('get_key')
 }
 
 def get_hb_path(script):
@@ -186,7 +186,7 @@ def handle_display_event(data=None):
 def display_worker(stop_event):
     global last_restart_time
     try:
-        client = BaseSocketClient(ports['get_display'], "Watchdog-Display", is_json=True)
+        client = BaseSocketClient(variable.ports['get_display'], "Watchdog-Display", is_json=True)
         client.run_loop(handler=handle_display_event, stop_event=stop_event)
         
         log.info("📡 Поток отслеживания дисплеев подключен")

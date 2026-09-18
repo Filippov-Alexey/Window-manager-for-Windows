@@ -1,3 +1,4 @@
+import variable
 from plugins.shortcut_panel.variable import *
 from windows_server import *
 import os
@@ -35,7 +36,7 @@ def save_icon(icon_image, name, SHORTCUTS_DIR):
 from socket_client import BaseSocketClient
 
 def on_icon_click_factory(exe_path):
-    win_client = BaseSocketClient(ports['get_win'], "ShortCut-Click", is_zlib=True)
+    win_client = BaseSocketClient(variable.ports['get_win'], "ShortCut-Click", is_zlib=True)
 
     def handler(event, _exe=exe_path):
         if not _exe: return

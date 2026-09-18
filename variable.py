@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 import logger
 log=logger.setup_logging()
-import os
+import socket
 
 dirtools = 'components'
 components = {}
@@ -25,7 +25,34 @@ for root, dirs, files in os.walk(dirtools):
 
 TITLE="ФиЛиПпОв_"
 
-ports={'get_key':65431,'get_win':65432,'get_display':65434,'get_space':65435}
+def get_free_ports(port_names: list, start_port: int = 50000) -> dict:
+    """
+    Принимает список имён портов и возвращает словарь {имя: свободный_порт}.
+    Ищет свободные порты начиная с start_port.
+    """
+    allocated_ports = {}
+    current_port = start_port
+
+    for name in port_names:
+        while True:
+            # Создаем сокет для проверки доступности порта
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                try:
+                    # Пытаемся привязаться к порту на localhost
+                    s.bind(('localhost', current_port))
+                    
+                    # Если привязка успешна — порт свободен и доступен
+                    allocated_ports[name] = current_port
+                    current_port += 1  # Для следующего имени начнем со следующего порта
+                    break
+                    
+                except OSError:
+                    # Сюда залетают ошибки, если порт занят или заблокирован (WinError 10013 / 10048)
+                    current_port += 1  # Пробуем следующий порт
+
+    return allocated_ports
+
+ports={}
 
 desktop={'space':'5', 'x':'3000', 'y':'0', 'interval':'3000'}
 plugins_dir = Path(os.path.expandvars('.')) / "plugins"
@@ -63,8 +90,8 @@ def is_ignored(window_title):
             return True
     return False
 open_one=["C:\\Windows\\system32\\mspaint.exe"]
-win_size={"C:\\Users\\alexey\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe":(7,0,-6,-6),"O:\\program\\Obsidian\\Obsidian.exe":(6,0,-7,-7)}
-
+# win_size={"C:\\Users\\alexey\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe":(7,0,-6,-6),"O:\\program\\Obsidian\\Obsidian.exe":(6,0,-7,-7)}
+win_size={}
 margin=5
 master_factor=0.5
 tile_mode = 'grid'

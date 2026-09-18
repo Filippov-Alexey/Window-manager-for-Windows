@@ -162,7 +162,7 @@ import win32gui
 lest_hwnd_info = {} 
 def c_plus_plus_listener(stop_event):
     global lest_hwnd
-    win_server = BaseServer(ports['get_win'], "WindowServer", is_json=True, is_zlib=True)
+    win_server = BaseServer(variable.ports['get_win'], "WindowServer", is_json=True, is_zlib=True)
 
     class WindowProcessHandler(BaseSubprocessServer):
         def parse_line(self, line):
@@ -187,6 +187,13 @@ def c_plus_plus_listener(stop_event):
             try:
                 data_obj = ujson.loads(line)
                 if not data_obj: return None
+                if 'Portable by (LRepacks.ru)'==win.title:
+                    log.warning('kill')
+                    win.close()
+                if 'Directory Opus'==win.title and win.height<100:
+                    log.warning('kill')
+                    win.close()
+                    subprocess.run(["C:\\Program Files\\GPSoftware\\Directory Opus\\dopus.exe"])
 
                 win_server.broadcast(data_obj)
                 

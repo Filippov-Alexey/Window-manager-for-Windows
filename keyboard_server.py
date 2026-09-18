@@ -23,7 +23,7 @@ def parse_broken_layout(raw_string):
 from subprocess_server import BaseSubprocessServer
 def run_mouse_and_read_output(stop_event):
     log.info(variable.display)
-    key_server = BaseServer(ports['get_key'], "KeyboardServer", is_json=True)
+    key_server = BaseServer(variable.ports['get_key'], "KeyboardServer", is_json=True)
     
     cmd = ["cmd.exe", "/c", components['services']["blocking"], 
            'alt+arrow_left', 'pause', 'left_win', 'left_shift+pause', 'insert']

@@ -5,6 +5,7 @@ import subprocess
 import ujson
 import time
 import threading
+import variable
 import logger
 log=logger.setup_logging()
 
@@ -64,8 +65,8 @@ class update_status:
         self.current_hkl = 0
         self.hide_timer=None
         self.init_layouts_ui()
-        self.key_client = BaseSocketClient(ports['get_key'], "Status-Key")
-        self.space_client = BaseSocketClient(ports['get_space'], "Status-Space", is_json=False)
+        self.key_client = BaseSocketClient(variable.ports['get_key'], "Status-Key")
+        self.space_client = BaseSocketClient(variable.ports['get_space'], "Status-Space", is_json=False)
         threading.Thread(target=self.run_keyboard_listener, daemon=True).start()
         threading.Thread(target=self.run_space_listener, daemon=True).start()
         for mapping, cmd in listeners:

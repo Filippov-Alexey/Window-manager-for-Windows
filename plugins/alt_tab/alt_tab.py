@@ -12,6 +12,7 @@ import win32ui
 from PIL import Image, ImageTk
 from queue import Queue
 import logger
+import variable
 log=logger.setup_logging()
 log.info('run')
 
@@ -66,8 +67,8 @@ class alt_tab:
         self.thumb_size = size 
         self.stop_event=stop_event
 
-        self.win_client = BaseSocketClient(ports['get_win'], "AltTab-Win",self.stop_event, is_zlib=True)
-        self.key_client = BaseSocketClient(ports['get_key'], "AltTab-Key",self.stop_event)
+        self.win_client = BaseSocketClient(variable.ports['get_win'], "AltTab-Win",self.stop_event, is_zlib=True)
+        self.key_client = BaseSocketClient(variable.ports['get_key'], "AltTab-Key",self.stop_event)
 
         threading.Thread(target=self.run_key_listener, daemon=True).start()
         threading.Thread(target=self.process_queue_tick, daemon=True).start()

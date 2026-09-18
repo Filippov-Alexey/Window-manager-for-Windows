@@ -9,15 +9,13 @@ import logger
 import win32process
 import win32api
 import win32con
-import ast  # ИСПРАВЛЕНО: Для безопасного разбора JSON-подобных строк с ключами без кавычек
+import variable
 
 log = logger.setup_logging()
 indexwin = 0
 active_win = []
 winpos = get_winpos()
 
-import re
-import json
 def keywork(stdout, stop_event):
     while not stop_event.is_set():
         output = stdout.readline()
@@ -82,7 +80,7 @@ def get_path_from_hwnd(hwnd):
     return None
 
 def set_window_position(w, wp):
-    client = BaseSocketClient(ports['get_win'], "WinCtrl-SetPos", is_zlib=True)
+    client = BaseSocketClient(variable.ports['get_win'], "WinCtrl-SetPos", is_zlib=True)
     tit = client.request()
     if not tit: return
     hw = w._hWnd

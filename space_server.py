@@ -7,7 +7,7 @@ import win32con
 from socket_client import BaseSocketClient
 from socket_server import BaseServer  
 from subprocess_server import BaseSubprocessServer
-from variable import ports, patterns, components, desktop
+from variable import patterns, components, desktop
 import variable
 import logger
 
@@ -125,7 +125,7 @@ def handle_win_data(raw_bytes):
 
 def socket_client_worker(port_name, handler, stop_event=None):
     client = BaseSocketClient(
-        port=ports[port_name], 
+        port=variable.ports[port_name], 
         name=f"Srv-{port_name}", 
         is_json=False
     )
@@ -136,7 +136,7 @@ def start_desktop_manager(stop_event):
     log.info(variable.display)
     global space_server
     
-    space_server = BaseServer(ports['get_space'], "SpaceServer", is_json=False, is_zlib=False)
+    space_server = BaseServer(variable.ports['get_space'], "SpaceServer", is_json=False, is_zlib=False)
     
     key_thread = threading.Thread(
         target=socket_client_worker, 

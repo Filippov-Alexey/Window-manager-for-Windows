@@ -1,7 +1,7 @@
 import threading
 import logger
 from socket_client import BaseSocketClient 
-from variable import ports 
+import variable
 
 log = logger.setup_logging()
 
@@ -42,4 +42,4 @@ class WindowDataManager:
         )
         t.start()
 
-win_manager = WindowDataManager(ports['get_win'])
+win_manager = WindowDataManager(variable.ports['get_win'])
