@@ -159,14 +159,15 @@ lest_line = None
 lest_hwnd = set()
 import win32gui
 
-lest_hwnd_info = {} 
+# Рядом с lest_hwnd и tiled_positions:
+last_group_hwnds = set()
 def c_plus_plus_listener(stop_event):
     global lest_hwnd
     win_server = BaseServer(variable.ports['get_win'], "WindowServer", is_json=True, is_zlib=True)
 
     class WindowProcessHandler(BaseSubprocessServer):
         def parse_line(self, line):
-            global lest_hwnd
+            global lest_hwnd,last_group_hwnds
             line = line.strip()
             log.info(line)
             if not line.startswith('['): 
@@ -196,39 +197,59 @@ def c_plus_plus_listener(stop_event):
                     subprocess.run(["C:\\Program Files\\GPSoftware\\Directory Opus\\dopus.exe"])
 
                 win_server.broadcast(data_obj)
-                
                 active_info = data_obj[0]
                 current_hwnds = {item['hwnd'] for item in data_obj}
                 
                 added = current_hwnds - lest_hwnd
                 removed = lest_hwnd - current_hwnds
-
                 if added or removed:
                     log.info(f"🔄 Изменение окон: +{len(added)} / -{len(removed)}")
-                    lest_hwnd = current_hwnds.copy()
+
+                    for h in removed:
+                        tiled_positions.pop(h, None)
 
                     first_path = active_info['path']
-                    consecutive_windows = []
+                    raw_consecutive = []
                     for item in data_obj:
                         if item['path'] == first_path:
-                            consecutive_windows.append(item)
+                            raw_consecutive.append(item)
                         else:
                             break
-                    
-                    total_count = len(consecutive_windows)
-                    mode = tile_mode
-                    for i, win_data in enumerate(reversed(consecutive_windows)):
-                        if self.stop_event.is_set(): 
-                            break 
-                            
-                        try:
-                            target_window = pygetwindow.Win32Window(win_data['hwnd'])
-                            winmove(mode, target_window, i, total_count)
-                        except Exception as e:
-                            log.debug(f"Ошибка перемещения: {e}")
+
+                    current_group_hwnds = {item['hwnd'] for item in raw_consecutive}
+
+                    # Перестраиваем сетку ТОЛЬКО если изменился состав текущей группы окон
+                    if current_group_hwnds != last_group_hwnds:
+                        consecutive_windows = []
+                        for item in raw_consecutive:
+                            hwnd = item['hwnd']
+                            win_obj = pygetwindow.Win32Window(hwnd)
+
+                            # Если окно НЕ новое (не в added):
+                            # 1) Оно должно быть известно тайлеру (быть в tiled_positions)
+                            # 2) И оно должно стоять на своем ожидаемом месте
+                            if hwnd not in added:
+                                if hwnd not in tiled_positions or not is_in_expected_pos(win_obj, tiled_positions[hwnd]):
+                                    log.info(f"⏭ Окно {hwnd} не в сетке или сдвинуто вручную, пропускаем")
+                                    continue
+
+                            consecutive_windows.append((item, win_obj))
+
+                        total_count = len(consecutive_windows)
+                        mode = tile_mode
+                        for i, (win_data, target_window) in enumerate(reversed(consecutive_windows)):
+                            if self.stop_event.is_set(): 
+                                break 
+                            try:
+                                winmove(mode, target_window, i, total_count, force=False)
+                            except Exception as e:
+                                log.debug(f"Ошибка перемещения: {e}")
+
+                    last_group_hwnds = current_group_hwnds
 
                 if active_info.get('active') != 1 and not self.stop_event.is_set():
                     bring_window_to_front(active_info['hwnd'])
+                lest_hwnd = current_hwnds.copy()
 
             except Exception as e:
                 log.error(f"Ошибка в WindowProcessHandler: {e}")

@@ -1,16 +1,20 @@
-from socket_client import BaseSocketClient
 import time
-from variable import *
-from variable_def import *
-import threading,subprocess,queue
+import threading
+import subprocess
+import queue
 import ctypes
 from ctypes import wintypes
-import logger
-import variable
-log=logger.setup_logging()
+from functools import lru_cache
 
+from variable import *
+from variable_def import *
+import logger
+from stream_manager import key_manager, lay_manager
+
+log = logger.setup_logging()
 user32 = ctypes.windll.user32
 
+@lru_cache(maxsize=8)
 def get_layout_string(hkl_hex):
     hkl = int(hkl_hex, 16)
     chars = ""
@@ -27,47 +31,62 @@ def get_layout_string(hkl_hex):
     return chars
 
 
-
 class shift:
-    def __init__(self, canvas, root, w, rect,stop_event):
+    def __init__(self, canvas, root, w, rect, stop_event):
         self.string = ''
         self.last_shift_time = 0
         self.double_tap_timeout = 8
+        self.stop_event = stop_event
+        self.current_layout = None  # Актуальная раскладка от lay_manager
         
-        # 🟢 Ограничиваем очередь, чтобы избежать накопления задач в ОЗУ
         self.task_queue = queue.Queue(maxsize=100) 
 
-        # 🟢 Инициализируем клиент (порт get_key, работа с JSON)
-        self.client = BaseSocketClient(variable.ports['get_key'], "Shift-Key")
+        # Подписываемся на оба потока событий
+        key_manager.subscribe(self.on_key_event)
+        lay_manager.subscribe(self.on_lay_event)
 
-        # Запускаем потоки
-        threading.Thread(target=self.run_listener, daemon=True).start()
-        threading.Thread(target=self.process_tasks, daemon=True).start()
+        threading.Thread(target=self.process_tasks, daemon=True, name="Shift-Worker").start()
 
-    def run_listener(self):
-        """
-        Использует универсальный цикл. 
-        При переполнении очереди старые события будут вытесняться.
-        """
-        def safe_put(msg):
-            try:
-                if self.task_queue.full():
-                    self.task_queue.get_nowait()
-                self.task_queue.put_nowait(msg)
-            except Exception:
-                pass
+    def _safe_put(self, item):
+        try:
+            if self.task_queue.full():
+                self.task_queue.get_nowait()
+            self.task_queue.put_nowait(item)
+        except Exception:
+            pass
 
-        self.client.run_loop(handler=safe_put)
+    def on_key_event(self, msg):
+        self._safe_put(('key', msg))
+
+    def on_lay_event(self, msg):
+        self._safe_put(('lay', msg))
+
+    def stop(self):
+        """Корректная отписка при остановке или перезапуске модуля"""
+        key_manager.unsubscribe(self.on_key_event)
+        lay_manager.unsubscribe(self.on_lay_event)
 
     def process_tasks(self):
-        while True:
+        while not self.stop_event.is_set():
             try:
-                # Извлекаем сообщение из очереди (блокирующее ожидание)
-                msg = self.task_queue.get()
-                key = msg.get('key_name')
+                # Таймаут нужен, чтобы поток мог вовремя увидеть stop_event.set()
+                event_type, msg = self.task_queue.get(timeout=0.5)
+            except queue.Empty:
+                continue
+
+            try:
+                if event_type == 'lay':
+                    # Обновляем актуальную раскладку (поддерживает и dict, и str)
+                    self.current_layout = msg if isinstance(msg, dict) else {'HKL': msg}
+                    continue
+
+                # Обработка события клавиатуры ('key')
+                key = msg.get('key_name', '')
                 chars = msg.get('key', '')
                 status = msg.get('status')
-                layout = msg.get('layout')
+                # Берём раскладку из актуального кэша lay_manager, либо из самого сообщения
+                layout = self.current_layout or msg.get('layout')
+                log.debug(msg)
 
                 if status == 'Up':
                     if key.lower().endswith('shift'):
@@ -89,17 +108,25 @@ class shift:
                 log.error(f"Ошибка при обработке задачи: {e}")
 
     def handle_double_shift(self, layout):
+        if not layout or not layout.get('HKL'):
+            log.warning("Не удалось определить HKL раскладки для конвертации")
+            return
+
         with subprocess.Popen([components['tools']["buffer"]], stdout=subprocess.PIPE, text=True, encoding='utf-8') as proc:
             subprocess.run([components['tools']['press'], '_ctrl+x'])
             raw_output = proc.stdout.read().strip('\x00')
+            
         if not raw_output:
             raw_output = self.string
             for _ in self.string:
                 subprocess.run([components['tools']['press'], 'backspace'])
+                
         buf = raw_output[:-1].replace('\n', '\xf9').replace('    ', '\xf8').rstrip('\n')
-        eng_chars = get_layout_string(layout.get('HKL'))
-        rus_chars = get_layout_string(get_next_layout_hkl(layout.get('HKL'))[0])
+        hkl = layout.get('HKL')
+        eng_chars = get_layout_string(hkl)
+        rus_chars = get_layout_string(get_next_layout_hkl(hkl)[0])
         text = buf.translate(str.maketrans(eng_chars, rus_chars))
         subprocess.run([components['tools']['write'], text])
+
     def run(self):
         pass

@@ -1,27 +1,33 @@
 #include <windows.h>
-#include <cstdio>
-#include <cstring>
 
 #pragma section(".shared", read, write, shared)
-// Массив флагов блокировки для всех 16 кодов операций
+// Разделяемая память: флаги блокировки и HWND главного окна-приемника логов
 __declspec(allocate(".shared")) volatile BOOL g_BlockedOps[32] = { FALSE };
+__declspec(allocate(".shared")) volatile HWND g_hHostWnd = NULL;
+
+// Уникальный ID сообщения в Windows для нашего логгера
+static const UINT WM_LOG_EVENT = RegisterWindowMessageA("HookLoggerEventMessage");
 
 extern "C" __declspec(dllexport) void SetSWBlocked(int opCode, BOOL block)
 {
-    if (opCode >= 0 && opCode < 32)
-    {
-        g_BlockedOps[opCode] = block;
-    }
+    if (opCode >= 0 && opCode < 32) g_BlockedOps[opCode] = block;
 }
 
-static void LogToHost(const char* msg)
+// Новая функция для инициализации хост-окна из основного приложения
+extern "C" __declspec(dllexport) void SetHostWindow(HWND hHost)
 {
-    HANDLE h = CreateFileA("\\\\.\\pipe\\HookLogger", GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
-    if (h != INVALID_HANDLE_VALUE)
+    g_hHostWnd = hHost;
+}
+
+// Полностью безопасное и мгновенное логирование (не блокирует чужой поток)
+static void LogToHostAsync(int opCode, HWND hwndTarget)
+{
+    HWND hHost = g_hHostWnd;
+    if (hHost && IsWindow(hHost))
     {
-        DWORD written = 0;
-        WriteFile(h, msg, (DWORD)strlen(msg), &written, NULL);
-        CloseHandle(h);
+        // Передаем opCode в wParam, а HWND целевого окна в lParam.
+        // PostMessage просто кидает данные в очередь и возвращает управление за 0 миллисекунд.
+        PostMessageA(hHost, WM_LOG_EVENT, (WPARAM)opCode, (LPARAM)hwndTarget);
     }
 }
 
@@ -55,85 +61,63 @@ extern "C" __declspec(dllexport) LRESULT CALLBACK CBTProc(int nCode, WPARAM wPar
     {
         HWND hwnd = (HWND)wParam;
 
-        // 1. Обработка сворачивания / разворачивания / восстановления (0 - 11)
+        // 1. Сворачивание / Разворачивание
         if (nCode == HCBT_MINMAX)
         {
             int swCode = (int)lParam;
             if (swCode >= 0 && swCode < 12)
             {
-                BOOL isBlocked = g_BlockedOps[swCode];
-                char buf[512];
-                snprintf(buf, sizeof(buf), "%d|%s|0x%p\n", swCode, GetOpName(swCode), (void*)hwnd);
-                LogToHost(buf);
-                if (isBlocked) return 1;
+                LogToHostAsync(swCode, hwnd);
+                if (g_BlockedOps[swCode]) return 1; // Блокируем
             }
         }
 
-        // 2. Обработка перемещения (12) и изменения размеров мышью (13)
+        // 2. Перемещение и изменение размеров мышью (Безопасный метод через стили)
         if (nCode == HCBT_MOVESIZE)
         {
             int currentCode = 12; // По умолчанию Move
             
-            // Если пользователь кликнул на область изменения размера, проверяем стиль окна
-            // В Windows во время MOVESIZE lParam содержит RECT*, но структура движения определяется позицией курсора.
-            // Для точности проверяем, куда нажал пользователь через сообщения, но здесь используем базовое разделение:
-            // Если окно имеет изменяемые границы, и это не простой перенос, верифицируем операцию.
             LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-            
-            // Если событие инициировано, логируем движение.
-            // Динамически разделяем Move (12) и Size (13) на основе состояния мыши (инженерный трюк Win32)
-            if (GetAsyncKeyState(VK_LBUTTON) & 0x8000) {
-                POINT pt;
-                GetCursorPos(&pt);
-                LRESULT hit = SendMessageW(hwnd, WM_NCHITTEST, 0, MAKELPARAM(pt.x, pt.y));
-                if (hit >= HTLEFT && hit <= HTBOTTOMRIGHT) {
-                    currentCode = 13; // Пользователь тянет за край -> Изменение размера
-                }
+            // Если у окна есть рамка для изменения размеров (WS_THICKFRAME), 
+            // велика вероятность, что его ресайзят, а не просто двигают.
+            if ((style & WS_THICKFRAME) && (GetAsyncKeyState(VK_LBUTTON) & 0x8000))
+            {
+                currentCode = 13; // Трактуем как Size
             }
 
-            BOOL isBlocked = g_BlockedOps[currentCode];
-            char buf[512];
-            snprintf(buf, sizeof(buf), "%d|%s|0x%p\n", currentCode, GetOpName(currentCode), (void*)hwnd);
-            LogToHost(buf);
-
-            if (isBlocked) return 1; // Замораживает действие
+            LogToHostAsync(currentCode, hwnd);
+            if (g_BlockedOps[currentCode]) return 1; // Замораживает действие
         }
     }
     return CallNextHookEx(NULL, nCode, wParam, lParam);
 }
 
-extern "C" __declspec(dllexport) LRESULT CALLBACK CallWndProc(int nCode, WPARAM wParam, LPARAM lParam)
+// ИСПРАВЛЕНО: Вместо CallWndProc используем GetMsgProc (WH_GETMESSAGE)
+extern "C" __declspec(dllexport) LRESULT CALLBACK GetMsgProc(int nCode, WPARAM wParam, LPARAM lParam)
 {
-    if (nCode >= 0 && lParam)
+    // PM_REMOVE означает, что сообщение извлекается из очереди, обрабатываем только один раз
+    if (nCode >= 0 && wParam == PM_REMOVE && lParam)
     {
-        CWPSTRUCT* p = reinterpret_cast<CWPSTRUCT*>(lParam);
-        if (p)
+        MSG* pMsg = reinterpret_cast<MSG*>(lParam);
+        if (pMsg)
         {
             // 3. Обработка закрытия окон (14)
-            if (p->message == WM_CLOSE)
+            if (pMsg->message == WM_CLOSE)
             {
-                BOOL isBlocked = g_BlockedOps[14];
-                char buf[512];
-                snprintf(buf, sizeof(buf), "14|%s|0x%p\n", GetOpName(14), (void*)p->hwnd);
-                LogToHost(buf);
-
-                if (isBlocked) {
-                    p->message = WM_NULL;
-                    return 0;
+                LogToHostAsync(14, pMsg->hwnd);
+                if (g_BlockedOps[14]) 
+                {
+                    pMsg->message = WM_NULL; // ТЕПЕРЬ ЭТО ЛЕГАЛЬНО И РАБОТАЕТ
                 }
             }
 
             // 4. Программный показ / скрытие через сообщения (15)
-            if (p->message == WM_SHOWWINDOW)
+            if (pMsg->message == WM_SHOWWINDOW)
             {
-                BOOL isBlocked = g_BlockedOps[15];
-                char buf[512];
-                snprintf(buf, sizeof(buf), "15|%s|0x%p\n", GetOpName(15), (void*)p->hwnd);
-                LogToHost(buf);
-
-                if (isBlocked) {
-                    p->message = WM_NULL;
-                    return 0;
+                LogToHostAsync(15, pMsg->hwnd);
+                if (g_BlockedOps[15]) 
+                {
+                    pMsg->message = WM_NULL; // ТЕПЕРЬ ЭТО ЛЕГАЛЬНО И РАБОТАЕТ
                 }
             }
         }

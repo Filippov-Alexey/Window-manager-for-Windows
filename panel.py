@@ -10,7 +10,7 @@ import logger
 
 log=logger.setup_logging()
 log.info('run')
-from manager import win_manager
+from stream_manager import win_manager
 log.info(os.getpid())
 def load_plugins():
     plugins = []

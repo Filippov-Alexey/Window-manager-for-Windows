@@ -4,7 +4,6 @@ from subprocess_server import BaseSubprocessServer
 import logger
 import variable
 log = logger.setup_logging()
-# stop_event = Event()
 
 def run_mouse_and_read_output(stop_event):
     display_server = BaseServer(variable.ports['get_display'], "DisplayServer", is_json=True)

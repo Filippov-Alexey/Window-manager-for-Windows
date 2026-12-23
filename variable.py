@@ -26,19 +26,13 @@ for root, dirs, files in os.walk(dirtools):
 TITLE="ФиЛиПпОв_"
 
 def get_free_ports(port_names: list, start_port: int = 50000) -> dict:
-    """
-    Принимает список имён портов и возвращает словарь {имя: свободный_порт}.
-    Ищет свободные порты начиная с start_port.
-    """
     allocated_ports = {}
     current_port = start_port
 
     for name in port_names:
         while True:
-            # Создаем сокет для проверки доступности порта
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
                 try:
-                    # Пытаемся привязаться к порту на localhost
                     s.bind(('localhost', current_port))
                     
                     # Если привязка успешна — порт свободен и доступен
@@ -49,10 +43,15 @@ def get_free_ports(port_names: list, start_port: int = 50000) -> dict:
                 except OSError:
                     # Сюда залетают ошибки, если порт занят или заблокирован (WinError 10013 / 10048)
                     current_port += 1  # Пробуем следующий порт
+    allocated_ports.clear()
+    o=9876
+    for i in port_names:
+        allocated_ports[i]=o
+        o+=1
 
     return allocated_ports
 
-ports={}
+ports=get_free_ports(['get_key','get_win','get_display','get_space','get_lay'])
 
 desktop={'space':'5', 'x':'3000', 'y':'0', 'interval':'3000'}
 plugins_dir = Path(os.path.expandvars('.')) / "plugins"

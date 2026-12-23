@@ -51,6 +51,7 @@ img=[]
 
 
 
+from stream_manager import key_manager
 class alt_tab:
     def __init__(self, canvas, root, w, rect,stop_event):
         self.root = root
@@ -68,16 +69,13 @@ class alt_tab:
         self.stop_event=stop_event
 
         self.win_client = BaseSocketClient(variable.ports['get_win'], "AltTab-Win",self.stop_event, is_zlib=True)
-        self.key_client = BaseSocketClient(variable.ports['get_key'], "AltTab-Key",self.stop_event)
 
-        threading.Thread(target=self.run_key_listener, daemon=True).start()
+        key_manager.subscribe(self.handle_key_event)
+
         threading.Thread(target=self.process_queue_tick, daemon=True).start()
 
     def _get_windows_metadata(self):
         return self.win_client.request()
-
-    def run_key_listener(self):
-        self.key_client.run_loop(handler=self.handle_key_event)
 
     def handle_key_event(self, msg):
         keys_str = '+'.join(key_run)

@@ -10,7 +10,7 @@ set(SOURCES
     main.cpp
     KeyDictionary.cpp
     HotkeyManager.cpp
-    LanguageMonitor.cpp
+#    LanguageMonitor.cpp
     KeyboardHook.cpp
 )
 
@@ -18,7 +18,7 @@ set(HEADERS
     AppConfig.h
     KeyDictionary.h
     HotkeyManager.h
-    LanguageMonitor.h
+#    LanguageMonitor.h
     KeyboardHook.h
 )
 

@@ -2,7 +2,6 @@
 #include <windows.h>
 #include "KeyDictionary.h"
 #include "HotkeyManager.h"
-#include "LanguageMonitor.h"
 #include <unordered_map>
 #include <unordered_set>
 #include <string>
@@ -13,7 +12,7 @@
 
 class KeyboardHook {
 public:
-    static void initialize(KeyDictionary* dict, HotkeyManager* hm, LanguageMonitor* lm);
+    static void initialize(KeyDictionary* dict, HotkeyManager* hm);
     static LRESULT CALLBACK hookCallback(int nCode, WPARAM wParam, LPARAM lParam);
     static void shutdown(); // Метод для корректной остановки потока при выходе
 
@@ -28,7 +27,7 @@ private:
 
     static KeyDictionary* _dict;
     static HotkeyManager* _hm;
-    static LanguageMonitor* _lm;
+    // static LanguageMonitor* _lm;
     static std::unordered_map<int, DWORD> _startTimes;
     static std::unordered_set<int> _currentlyPressedKeys;
     static std::string _pressedKeysStr;

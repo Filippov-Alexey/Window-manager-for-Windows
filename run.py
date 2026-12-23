@@ -7,12 +7,6 @@ import socket
 import winreg
 import ctypes
 import logger
-import display_server
-import windows_server
-import windows_controle
-import space_server
-import keyboard_server
-import keyboard_manager
 from socket_client import BaseSocketClient
 from variable import *
 import variable
@@ -23,21 +17,23 @@ venv_path = 'venv'
 python_path = os.path.join(venv_path, 'Scripts', 'python.exe')
 p = {}
 TIMEOUT = 10
-RESTART_COOLDOWN = 2
+RESTART_COOLDOWN = 5
 watched_files = {}
-variable.ports=get_free_ports(['get_key','get_win','get_display','get_space'])
-import panel
+variable.ports=get_free_ports(['get_key','get_win','get_display','get_space','get_lay'])
+# Вместо верхних импортов сделайте вызов при обращении:
 JOBS_MAP = {
-    "keyboard_server.py": keyboard_server.run_mouse_and_read_output,
-    "windows_server.py": windows_server.c_plus_plus_listener,
-    "windows_controle.py": windows_controle.runmouse,
-    "space_server.py": space_server.start_desktop_manager,
-    "keyboard_manager.py": keyboard_manager.start_client,
-    "display_server.py": display_server.run_mouse_and_read_output,
-    "panel.py": panel.main_func
+    "keyboard_server.py": lambda **kw: __import__("keyboard_server").run_mouse_and_read_output(**kw),
+    "windows_server.py": lambda **kw: __import__("windows_server").c_plus_plus_listener(**kw),
+    "windows_controle.py": lambda **kw: __import__("windows_controle").runmouse(**kw),
+    "space_server.py": lambda **kw: __import__("space_server").start_desktop_manager(**kw),
+    "keyboard_manager.py": lambda **kw: __import__("keyboard_manager").start_client(**kw),
+    "display_server.py": lambda **kw: __import__("display_server").run_mouse_and_read_output(**kw),
+    "layout_server.py": lambda **kw: __import__("layout_server").run_layout(**kw),
+    "panel.py": lambda **kw: __import__("panel").main_func(**kw)
 }
 
 PORT_MAP = {
+    "layout_server.py": variable.ports.get('get_lay'),
     "display_server.py": variable.ports.get('get_display'),
     "windows_server.py": variable.ports.get('get_win'),
     "space_server.py": variable.ports.get('get_space'),
@@ -98,7 +94,12 @@ def check_for_config_changes():
     changed = False
 
     for file_path in current_files:
-        mtime = os.path.getmtime(file_path)
+        try:
+            # os.stat быстрее, чем os.path.getmtime, и не падает при временном удалении файла редактором
+            mtime = os.stat(file_path).st_mtime_ns
+        except OSError:
+            continue
+
         if file_path not in watched_files:
             watched_files[file_path] = mtime
         elif watched_files[file_path] != mtime:
@@ -116,37 +117,55 @@ last_restart_time=0
 restart_lock = threading.Lock()
 
 def restart_panel():
-    global p, JOBS_STOP_EVENTS
-    name = 'panel.py'
-    
-    log.info(f"🔄 Рестарт модуля {name}...")
+    """
+    Полная очистка всей системы: останавливает ВСЕ модули, 
+    жестко убивает сторонние утилиты (ram.exe), освобождает порты
+    и запускает всё заново, возвращая систему к исходному состоянию.
+    """
+    global p, JOBS_STOP_EVENTS, last_restart_time
+    log.info("🔄 Выполняется полный перезапуск всех подсистем менеджера...")
 
-    if name in JOBS_STOP_EVENTS:
+    # Шаг 1: Сигнализируем ВСЕМ потокам из JOBS_STOP_EVENTS, что нужно завершиться
+    for name in list(JOBS_STOP_EVENTS.keys()):
+        log.info(f"🛑 Отправка сигнала остановки модулю: {name}")
         JOBS_STOP_EVENTS[name].set()
-    
-    if name in PORT_MAP:
-        force_release_port(PORT_MAP[name])
 
+    # Шаг 2: Принудительно освобождаем сетевые порты всех серверов
+    for name, port in PORT_MAP.items():
+        if port:
+            log.debug(f"🔌 Высвобождение порта {port} для {name}...")
+            force_release_port(port)
+
+    # Шаг 3: Жестко убиваем внешние процессы инструментов (типа ram.exe) через Taskkill
     try:
-        tools = components.get('tools', {})
-        for _, path in tools.items():
+        # Пытаемся достать components из globals или из модуля variable
+        tools_dict = components.get('tools', {}) if 'components' in globals() else variable.components.get('tools', {})
+        for _, path in tools_dict.items():
             process_name = path.split('\\')[-1]
-            log.info(f"🔨 Принудительный taskkill: {process_name}")
+            log.info(f"🔨 Принудительный taskkill внешней утилиты: {process_name}")
+            # Флаг /t убивает дерево процессов, /f — принудительно
             subprocess.run(['taskkill', '/f', '/t', '/im', process_name], capture_output=True)
     except Exception as e:
-        log.error(f"❌ Ошибка очистки процессов: {e}")
+        log.error(f"❌ Ошибка очистки сторонних процессов: {e}")
 
-    if name in p:
-        p[name].join(timeout=0.5)
+    # Шаг 4: Ждем завершения потоков и очищаем структуры данных p
+    for name in list(p.keys()):
+        log.info(f"⏳ Ожидание завершения потока {name}...")
+        p[name].join(timeout=1.0) # Даем 1 секунду на выход из цикла
         if p[name].is_alive():
-            log.warning(f"⏳ {name} не ответил, удаляем ссылку")
+            log.warning(f"⚠️ Поток {name} завис и не завершился! Ссылка удалена.")
         del p[name]
 
-    if name in JOBS_STOP_EVENTS:
-        del JOBS_STOP_EVENTS[name]
+    # Шаг 5: Полностью очищаем словарь событий остановки
+    JOBS_STOP_EVENTS.clear()
 
-    log.info(f"✅ Модуль {name} очищен. Перезапуск...")
-    start_module([name])
+    time.sleep(0.5)
+
+    log.info("✅ Вся система успешно очищена из памяти. Начинаем перезапуск...")
+
+    start_module() 
+    
+    last_restart_time = time.time()
 last_display_data = None 
 
 def handle_display_event(data=None): 
@@ -186,7 +205,7 @@ def handle_display_event(data=None):
 def display_worker(stop_event):
     global last_restart_time
     try:
-        client = BaseSocketClient(variable.ports['get_display'], "Watchdog-Display", is_json=True)
+        client = BaseSocketClient(variable.ports['get_display'], "Watchdog-Display", stop_event, is_json=True)
         client.run_loop(handler=handle_display_event, stop_event=stop_event)
         
         log.info("📡 Поток отслеживания дисплеев подключен")
@@ -244,17 +263,22 @@ def stop_module(module_names=None):
         if name in PORT_MAP:
             force_release_port(PORT_MAP[name])
 
+        # ИСПРАВЛЕНО: проверяем имя ключа (name), а не объект потока (p[name])
+        if name == 'panel.py':
+            # Достаем инструменты (убедитесь, что components импортирован или доступен)
+            # Если components лежит в variable, замените на variable.components
+            tools_dict = components.get('tools', {}) if 'components' in globals() else variable.components.get('tools', {})
+            
+            for i, k in tools_dict.items():
+                process_name = k.split('\\')[-1]
+                log.info(f"🔨 Принудительный Taskkill для сторонней утилиты: {process_name}")
+                # Добавлен флаг /t, чтобы убить дерево процессов, если ram.exe породил дочерние
+                subprocess.run(['taskkill', '/f', '/t', '/im', process_name], capture_output=True)
+
         if name in p:
-            if p[name]=='panel.py':
-                for i, k in components.get('tools', {}).items():
-                    process_name = k.split('\\')[-1]
-                    log.info(f"🔨 Taskkill: {process_name}")
-                    subprocess.run(['taskkill', '/f', '/im', process_name], capture_output=True)
             p[name].join(timeout=3) 
             if p[name].is_alive():
                 log.error(f"⚠️ {name} не завершился вовремя, будет убит при выходе программы")
-
-            
             del p[name]
             
         del JOBS_STOP_EVENTS[name]
@@ -270,19 +294,57 @@ def start_all_threads():
     t9 = threading.Thread(target=display_worker, args=(stop_event_t9,), daemon=True)
     t9.start()
 
+import threading
+from watchdog.observers import Observer
+from watchdog.events import FileSystemEventHandler
+
+config_changed_event = threading.Event()
+
+class VariableChangeHandler(FileSystemEventHandler):
+    def on_modified(self, event):
+        if not event.is_directory and event.src_path.endswith("variable.py"):
+            log.info(f"Обнаружено изменение в: {event.src_path}")
+            config_changed_event.set()
+
+    def on_created(self, event):
+        # Нужен, так как некоторые редакторы при сохранении пересоздают файл
+        if not event.is_directory and event.src_path.endswith("variable.py"):
+            log.info(f"Обнаружено изменение (перезапись) в: {event.src_path}")
+            config_changed_event.set()
+
+def start_config_watcher():
+    observer = Observer()
+    observer.schedule(VariableChangeHandler(), path=".", recursive=True)
+    observer.daemon = True
+    observer.start()
+    return observer
+observer = start_config_watcher()
+# from stream_manager import win_manager
 def main():
     try:
-
+        # Первоначальный запуск всех модулей и сетевых потоков
         start_module()
         start_all_threads()
         
-        from manager import win_manager
-        win_manager.start()
+        # win_manager = StreamManager(
+        #     "Global-Win-Manager",
+        #     variable.ports['get_win'],
+        #     global_stop_event,
+        #     is_zlib=True,
+        #     init_msg=b"a"
+        # )
+        
         while True:
-            if check_for_config_changes():
-                log.info("⚙️ Файлы изменены! Полная очистка и перезапуск...")
-                
-                restart_panel()        
+            # Проверяем изменение файлов конфигурации (variable.py)
+            if config_changed_event.is_set():
+                log.info("⚙️ Конфигурация изменена! Выполняем перезапуск...")
+                observer.stop()
+                stop_module()
+                manage_sticky_keys(disable=False)
+                time.sleep(0.5)
+                os.execv(sys.executable, [sys.executable] + sys.argv)
+
+            # Проверка здоровья модулей (Watchdog)
             for name in list(JOBS_MAP.keys()):
                 thread = p.get(name)
                 hb_file = get_hb_path(name)
@@ -290,7 +352,7 @@ def main():
                 is_dead = thread is None or not thread.is_alive()
 
                 if is_dead:
-                    reason = "МЕРТВ" if is_dead else "ЗАВИС"
+                    reason = "МЕРТВ"
                     log.warning(f"⚠️ Модуль {name} {reason}. Перезапуск только этого модуля...")
                     
                     if os.path.exists(hb_file): 
@@ -306,6 +368,7 @@ def main():
         log.info("Прервано пользователем")
     finally:
         stop_module()
+        manage_sticky_keys(disable=False) # Возвращаем настройки при выходе
         sys.exit(0)
 
 if __name__ == "__main__":

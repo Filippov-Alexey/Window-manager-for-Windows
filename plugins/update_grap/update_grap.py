@@ -126,7 +126,7 @@ points=[]
 d1=None
 import queue
 
-from manager import win_manager  
+from stream_manager import win_manager  
 
 class update_grap:
     def __init__(self, canvas, root, RECT_HEIGHT, w,stop_event):

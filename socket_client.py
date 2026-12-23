@@ -4,14 +4,13 @@ import logger
 log = logger.setup_logging()
 
 class BaseSocketClient:
-    def __init__(self, port, name, stop_event=None, is_json=True, is_zlib=False):
+    def __init__(self, port, name, stop_event, is_json=True, is_zlib=False):
         self.port = port
         self.name = name
         self.is_json = is_json
         self.is_zlib = is_zlib
         self.stop_event=stop_event
         self._last_received_data = None 
-        self.stop_event = threading.Event() 
 
     def _recv_full(self, sock, length):
         data = bytearray() 
@@ -66,11 +65,12 @@ class BaseSocketClient:
                         body = None
                         res = None
                         
-            except (ConnectionResetError, ConnectionRefusedError):
-                time.sleep(2)
+            except (ConnectionResetError, ConnectionRefusedError, TimeoutError):
+                log.warning(f"[{self.name}] Сервер недоступен, повтор через 2 сек...")
+                self.stop_event.wait(2.0)
             except Exception as e:
-                log.error(f"[{self.name}] Ошибка: {e}")
-                time.sleep(2)
+                log.error(f"[{self.name}] Неожиданная ошибка: {e}")
+                self.stop_event.wait(2.0)
             finally:
                 gc.collect()
 

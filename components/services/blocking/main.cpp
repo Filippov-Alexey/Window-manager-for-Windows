@@ -1,11 +1,11 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <iostream>
-#include <thread>
+// #include <thread>
 #include <filesystem>
 #include "KeyDictionary.h"
 #include "HotkeyManager.h"
-#include "LanguageMonitor.h"
+// #include "LanguageMonitor.h"
 #include "KeyboardHook.h"
 
 namespace fs = std::filesystem;
@@ -43,33 +43,24 @@ void TerminateOtherInstances(const std::wstring& processName) {
 int main(int argc, char* argv[]) {
     KeyDictionary dict;
     HotkeyManager hm;
-    LanguageMonitor lm;
+    // LanguageMonitor lm;
 
     hm.parseArguments(argc, argv);
     if (!dict.loadFromFile(GetExecutableDir(), "key_code.txt")) {
         return 1;
     }
-    lm.updateInitialLanguage();
+    // lm.updateInitialLanguage();
 
     SetConsoleOutputCP(CP_UTF8);
 
     std::thread(TerminateOtherInstances, L"blocking.exe").detach();
-    std::thread(&LanguageMonitor::startPipeListener, &lm).detach();
+    // std::thread(&LanguageMonitor::startPipeListener, &lm).detach();
 
-    KeyboardHook::initialize(&dict, &hm, &lm);
+    KeyboardHook::initialize(&dict, &hm);
     HHOOK keyboardHook = SetWindowsHookEx(WH_KEYBOARD_LL, KeyboardHook::hookCallback, NULL, 0);
     if (!keyboardHook) {
         std::cerr << "Failed to install hook!" << std::endl;
         return 1;
-    }
-
-    HMODULE hDll = LoadLibrary(TEXT("g.dll"));
-    HHOOK hHook = nullptr;
-    if (hDll) {
-        HOOKPROC proc = (HOOKPROC)GetProcAddress(hDll, "CallWndRetProc");
-        if (proc) {
-            hHook = SetWindowsHookEx(12, proc, hDll, 0);
-        }
     }
 
     MSG msg;
@@ -79,6 +70,5 @@ int main(int argc, char* argv[]) {
     }
 
     UnhookWindowsHookEx(keyboardHook);
-    if (hHook) UnhookWindowsHookEx(hHook);
     return 0;
 }

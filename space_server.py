@@ -72,7 +72,7 @@ def handle_key_press(raw_data):
     try:
         if isinstance(raw_data, bytes):
             raw_data = raw_data.decode('utf-8')
-        
+        # log.debug(raw_data)
         out = ujson.loads(raw_data)
         if out.get('status') != 'Up': return
         
@@ -126,7 +126,7 @@ def handle_win_data(raw_bytes):
 def socket_client_worker(port_name, handler, stop_event=None):
     client = BaseSocketClient(
         port=variable.ports[port_name], 
-        name=f"Srv-{port_name}", 
+        name=f"Srv-{port_name}", stop_event=stop_event,
         is_json=False
     )
     log.info(f"📡 Воркер {port_name} запущен")

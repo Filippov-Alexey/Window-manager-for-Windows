@@ -63,24 +63,8 @@ def keywork(stdout, stop_event):
             except Exception as e:
                 log.error(f"Критическая ошибка парсера Python: {e} | На строке: {output}")
 
-def get_path_from_hwnd(hwnd):
-    try:
-        _, pid = win32process.GetWindowThreadProcessId(hwnd)
-        handle = win32api.OpenProcess(
-            win32con.PROCESS_QUERY_INFORMATION | win32con.PROCESS_VM_READ, 
-            False, 
-            pid
-        )
-        if handle:
-            path = win32process.GetModuleFileNameEx(handle, 0)
-            win32api.CloseHandle(handle)
-            return path
-    except Exception as e:
-        return f"Ошибка: {e}"
-    return None
-
 def set_window_position(w, wp):
-    client = BaseSocketClient(variable.ports['get_win'], "WinCtrl-SetPos", is_zlib=True)
+    client = BaseSocketClient(variable.ports['get_win'], "WinCtrl-SetPos", stop, is_zlib=True)
     tit = client.request()
     if not tit: return
     hw = w._hWnd
@@ -125,30 +109,58 @@ def getindexwin(windows, winpos):
                 return index
     return None
 
-def winmove(directions, w, i, indexwin=None):
+tiled_positions = {}  # {hwnd: (left, top, width, height)}
+
+def is_in_expected_pos(win, exp_rect, tolerance=20):
+    if not win or not exp_rect:
+        return False
+    try:
+        exp_x, exp_y, exp_w, exp_h = exp_rect
+        return (
+            abs(win.left - exp_x) <= tolerance and
+            abs(win.top - exp_y) <= tolerance and
+            abs(win.width - exp_w) <= tolerance and
+            abs(win.height - exp_h) <= tolerance
+        )
+    except Exception:
+        return False
+
+def winmove(directions, w, i, indexwin=None, force=True):
     try:
         if not w:
             return
 
+        hwnd = w._hWnd
+
+        # 1. Ручное перемещение
         if directions in ['up', 'down', 'left', 'right']:
             try:
-                idx = getindexwin(w, winpos) 
+                idx = getindexwin(w, winpos)
                 if directions == 'up':
                     log.info('up')
                     set_window_position(w, winpos['max'])
                 elif directions == 'down':
                     w.minimize()
                 elif directions == 'right':
-                    idx = (idx + 1) % 3
+                    idx = 0 if idx is None else (idx + 1) % 3
                     set_window_position(w, winpos[i][idx])
                 elif directions == 'left':
-                    idx = (idx - 1) % 3
+                    idx = 2 if idx is None else (idx - 1) % 3
                     set_window_position(w, winpos[i][idx])
+                
+                tiled_positions.pop(hwnd, None)
                 return 
             except Exception as e:
                 log.error(f"Manual move error: {e}")
                 return
 
+        # 2. Проверка позиции при автотайлинге
+        if not force and hwnd in tiled_positions:
+            if not is_in_expected_pos(w, tiled_positions[hwnd]):
+                log.info(f"⏭ Окно {hwnd} сдвинуто вручную, пропускаем")
+                return
+
+        # 3. Расчет и применение сетки
         min_x, min_y, max_x, max_y = get_monitor()
         scr_w = max_x - min_x
         scr_h = max_y - min_y
@@ -187,7 +199,7 @@ def winmove(directions, w, i, indexwin=None):
 
         elif mode == 'master':
             if indexwin == 1:
-                winmove('up', w, i)
+                set_window_position(w, winpos['max'])
             else:
                 m_factor = master_factor
                 m_w = int(work_w * m_factor) - (margin // 2)
@@ -205,7 +217,7 @@ def winmove(directions, w, i, indexwin=None):
         elif mode == 'grid':
             if indexwin == 1:
                 log.info('m')
-                winmove('up', w, i)
+                set_window_position(w, winpos['max'])
             else:
                 grid_positions = winpos.get(1, {})
                 max_predefined = len(grid_positions)
@@ -216,9 +228,12 @@ def winmove(directions, w, i, indexwin=None):
                     x1, y1, x2, y2 = rect
                     final_w = x2 - x1 - margin
                     final_h = y2 - y1 - margin
-                    w.restore()
                     w.moveTo(int(x1), int(y1))
                     w.resizeTo(int(final_w), int(final_h))
+
+        # Запоминаем позицию, в которую тайлер поставил окно
+        tiled_positions[hwnd] = (w.left, w.top, w.width, w.height)
+
     except Exception as e:
         log.error(f"Ошибка в winmove: {e}")
 
@@ -263,10 +278,14 @@ def handle_key_press(data):
     except Exception as e:
         log.error(f"Ошибка в handle_key_press: {e}")
 
+import os
+
 def run_and_check(stop_event):
     while not stop_event.is_set():
         # Передаем нужные коды блокировки в аргументы (например, блокируем ручной Move '12' и Size '13')
         # Если блокировать ничего не нужно, а только слушать логи — передайте пустой список или '99'
+        exe_path = components['services']["win"]
+        exe_dir = os.path.dirname(os.path.abspath(exe_path)) # Папка, где лежит main.exe и hookdll.dll
         cmd_args = [components['services']["win"], '12', '3'] 
         
         process = subprocess.Popen(
@@ -274,7 +293,8 @@ def run_and_check(stop_event):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
-            encoding='utf-8'
+            encoding='utf-8',
+            cwd=exe_dir # ИСПРАВЛЕНО: Теперь процесс гарантированно найдет свою DLL
         )
         
         time.sleep(2)
@@ -285,8 +305,10 @@ def run_and_check(stop_event):
         log.info("Процесс упал мгновенно. Перезапуск...")
         time.sleep(1)
     return None
-
+stop=None
 def runmouse(stop_event):
+    global stop
+    stop=stop_event
     process = run_and_check(stop_event)
     if process is None:
         log.error("❌ Не удалось запустить процесс в runmouse.")

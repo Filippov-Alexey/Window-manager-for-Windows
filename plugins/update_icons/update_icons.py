@@ -1,4 +1,4 @@
-from manager import win_manager
+from stream_manager import win_manager
 from plugins.update_icons.variable import *
 from variable import *
 from windows_server import bring_window_to_front, extract_icon, extract_icon_from_hicon

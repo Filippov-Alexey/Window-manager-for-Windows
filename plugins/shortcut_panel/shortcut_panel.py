@@ -35,8 +35,8 @@ def save_icon(icon_image, name, SHORTCUTS_DIR):
 
 from socket_client import BaseSocketClient
 
-def on_icon_click_factory(exe_path):
-    win_client = BaseSocketClient(variable.ports['get_win'], "ShortCut-Click", is_zlib=True)
+def on_icon_click_factory(exe_path,stop_event):
+    win_client = BaseSocketClient(variable.ports['get_win'], "ShortCut-Click", stop_event, is_zlib=True)
 
     def handler(event, _exe=exe_path):
         if not _exe: return
@@ -76,6 +76,7 @@ class shortcut_panel:
         self.w = w
         self.shortcuts_config = SHORTCUTS_DIR 
         self.fs_val = 0
+        self.stop_event=stop_event
         self.icons_loaded = False 
         
         if not hasattr(self.canvas, 'images'):
@@ -110,7 +111,7 @@ class shortcut_panel:
                         x + ICON_SIZE // 2, y + RECT // 2, 
                         image=photo, tags="icon"
                     )
-                    self.canvas.tag_bind(item_id, "<Button-1>", on_icon_click_factory(exe_path))
+                    self.canvas.tag_bind(item_id, "<Button-1>", on_icon_click_factory(exe_path,self.stop_event))
                     self.canvas.images.append(photo)
 
                     if orientation: x += ICON_SIZE + GAP

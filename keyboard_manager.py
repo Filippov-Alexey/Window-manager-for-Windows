@@ -1,4 +1,3 @@
-from socket_client import BaseSocketClient
 from variable import *
 from variable_def import *
 import variable
@@ -6,6 +5,7 @@ import pygetwindow
 import subprocess
 import logger
 import mouse
+import threading
 min_x,min_y,max_x,max_y = get_monitor()
 width = max_x-min_x
 height = max_y-min_y
@@ -74,8 +74,30 @@ w=None
 i=1
 cur={}
 ACTIONS=get_action()
+import queue
+
+lay_queue = queue.Queue(maxsize=1)
+last_layout = None  # Хранит актуальную раскладку между нажатиями
+
+def handle_lay_press(out1):
+    log.info(f"Смена раскладки: {out1}")
+    # Если в очереди уже лежит необработанная раскладка — заменяем её на свежую
+    if lay_queue.full():
+        try:
+            lay_queue.get_nowait()
+        except queue.Empty:
+            pass
+    lay_queue.put(out1)
+
 def handle_key_press(out):
-    log.info(out)
+    global last_layout
+    try:
+        # Обновляем last_layout, если из потока раскладки пришло новое значение
+        last_layout = lay_queue.get_nowait()
+    except queue.Empty:
+        pass
+
+    log.info(f"Клавиша: {out} | Актуальная раскладка: {last_layout}")
     global i, w, cur
     if out.get('isInjected') != 'Physical':
         return
@@ -104,51 +126,49 @@ def handle_key_press(out):
         for value in valu:
             if value == 'left_win+space':
                 log.info('Смена раскладки для всех окон...')
-                tit = win_client.request()
-                if tit:
-                    hwnds = [win['hwnd'] for win in tit]
-                    try:
-                        current_id = out.get('layout', {}).get('HKL')
-                        if current_id:
-                            hkl_hex = get_next_layout_hkl(current_id)[0]
-                            log.info(hkl_hex)
-                            for hwnd in hwnds:
-                                subprocess.run([components['tools']['layout'], f'{hwnd}', f'{hkl_hex}'], capture_output=True)
-                    except Exception as e:
-                        log.error(f'Ошибка смены раскладки: {e}')
-                break
+                current_id = last_layout.get('HKL')
+                if current_id:
+                    hkl_hex = get_next_layout_hkl(current_id)[0]
+                    log.warning(f'okkkkkkkkkkkkkтттттттттттт-{current_id}==={hkl_hex}')
+                    p = subprocess.run(
+                        [components['tools']['layout'], '/all', '/hkl', f'{hkl_hex}'],
+                        capture_output=True,
+                        text=True
+                    )
+                    log.warning(p.stdout)
 
     cur = out
 
+import threading
 
-def start_client(stop_event): # <--- Принимаем stop_event
-    global win_client
-    log.info(variable.display)
-    win_client = BaseSocketClient(variable.ports['get_win'], "WinSpace-Switcher", stop_event, is_zlib=True)
-    
-    # 1. Создаем клиент
-    client = BaseSocketClient(
-        port=variable.ports['get_key'], 
-        name="KeyManager-Client",
-        stop_event=stop_event
-    )
-    
-    log.info("KeyManager: попытка подключения к серверу клавиш...")
-    
+def run_client(sock_client, handler_func, label,stop_event):
     try:
-        # 2. Передаем stop_event в основной цикл клиента
-        # Предполагается, что в BaseSocketClient.run_loop добавлена проверка этого события
-        client.run_loop(
-            handler=handle_key_press,
-            stop_event=stop_event 
+        sock_client.run_loop(
+            handler=handler_func,
+            stop_event=stop_event
         )
     except Exception as e:
-        log.error(f"❌ Ошибка в KeyManager-Client: {e}")
+        log.error(f"❌ Ошибка в {label}: {e}")
+
+from stream_manager import key_manager, lay_manager
+
+def start_client(stop_event):
+    log.info(variable.display)
+    log.info("KeyManager: подписка на потоки клавиш и раскладки...")
+
+    key_manager.subscribe(handle_key_press)
+    lay_manager.subscribe(handle_lay_press)
+
+    try:
+        # Просто ждём сигнала остановки модуля без лишних потоков
+        stop_event.wait()
     finally:
-        # 3. Гарантированно закрываем соединение при выходе
-        if hasattr(client, 'close'):
-            client.close()
-        log.info("🛑 Клиент KeyManager остановлен")
+        key_manager.unsubscribe(handle_key_press)
+        lay_manager.unsubscribe(handle_lay_press)
+        log.info("🛑 Подписки KeyManager и layManager сняты")
 
 if __name__ == "__main__":
-    start_client()
+    s=threading.Event()
+    # variable.ports['get_key']=8978
+    # variable.ports['get_win']=9099
+    start_client(s)
