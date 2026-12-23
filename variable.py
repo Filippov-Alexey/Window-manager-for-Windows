@@ -43,12 +43,6 @@ def get_free_ports(port_names: list, start_port: int = 50000) -> dict:
                 except OSError:
                     # Сюда залетают ошибки, если порт занят или заблокирован (WinError 10013 / 10048)
                     current_port += 1  # Пробуем следующий порт
-    allocated_ports.clear()
-    o=9876
-    for i in port_names:
-        allocated_ports[i]=o
-        o+=1
-
     return allocated_ports
 
 ports=get_free_ports(['get_key','get_win','get_display','get_space','get_lay'])

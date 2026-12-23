@@ -1,3 +1,5 @@
+import queue
+from sockets.stream_manager import win_manager  
 from numba import prange
 from variable import *
 from plugins.update_grap.variable import *
@@ -124,9 +126,6 @@ tit=None
 aw=None
 points=[]
 d1=None
-import queue
-
-from stream_manager import win_manager  
 
 class update_grap:
     def __init__(self, canvas, root, RECT_HEIGHT, w,stop_event):

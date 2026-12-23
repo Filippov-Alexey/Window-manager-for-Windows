@@ -4,9 +4,9 @@ import sys
 import pygetwindow
 import win32gui
 import win32con
-from socket_client import BaseSocketClient
-from socket_server import BaseServer  
-from subprocess_server import BaseSubprocessServer
+from .socket_client import BaseSocketClient
+from .socket_server import BaseServer  
+from .subprocess_server import BaseSubprocessServer
 from variable import patterns, components, desktop
 import variable
 import logger

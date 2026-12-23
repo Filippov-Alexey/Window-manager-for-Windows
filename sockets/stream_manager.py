@@ -1,6 +1,6 @@
 import threading
 import logger
-from socket_client import BaseSocketClient
+from .socket_client import BaseSocketClient
 import variable
 
 log = logger.setup_logging()

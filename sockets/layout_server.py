@@ -1,6 +1,6 @@
 from variable import components
-from socket_server import BaseServer
-from subprocess_server import BaseSubprocessServer
+from .socket_server import BaseServer
+from .subprocess_server import BaseSubprocessServer
 import logger
 import variable
 import threading

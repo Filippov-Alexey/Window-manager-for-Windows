@@ -7,7 +7,7 @@ import socket
 import winreg
 import ctypes
 import logger
-from socket_client import BaseSocketClient
+from sockets import socket_client
 from variable import *
 import variable
 log=logger.setup_logging()
@@ -21,23 +21,26 @@ RESTART_COOLDOWN = 5
 watched_files = {}
 variable.ports=get_free_ports(['get_key','get_win','get_display','get_space','get_lay'])
 # Вместо верхних импортов сделайте вызов при обращении:
+import importlib
+
 JOBS_MAP = {
-    "keyboard_server.py": lambda **kw: __import__("keyboard_server").run_mouse_and_read_output(**kw),
-    "windows_server.py": lambda **kw: __import__("windows_server").c_plus_plus_listener(**kw),
-    "windows_controle.py": lambda **kw: __import__("windows_controle").runmouse(**kw),
-    "space_server.py": lambda **kw: __import__("space_server").start_desktop_manager(**kw),
-    "keyboard_manager.py": lambda **kw: __import__("keyboard_manager").start_client(**kw),
-    "display_server.py": lambda **kw: __import__("display_server").run_mouse_and_read_output(**kw),
-    "layout_server.py": lambda **kw: __import__("layout_server").run_layout(**kw),
-    "panel.py": lambda **kw: __import__("panel").main_func(**kw)
+    "keyboard_server.py":  lambda **kw: importlib.import_module("sockets.keyboard_server").run_mouse_and_read_output(**kw),
+    "windows_server.py":   lambda **kw: importlib.import_module("sockets.windows_server").c_plus_plus_listener(**kw),
+    "windows_controle.py": lambda **kw: importlib.import_module("sockets.windows_controle").runmouse(**kw),
+    "space_server.py":     lambda **kw: importlib.import_module("sockets.space_server").start_desktop_manager(**kw),
+    "keyboard_manager.py": lambda **kw: importlib.import_module("sockets.keyboard_manager").start_client(**kw),
+    "display_server.py":   lambda **kw: importlib.import_module("sockets.display_server").run_mouse_and_read_output(**kw),
+    "layout_server.py":    lambda **kw: importlib.import_module("sockets.layout_server").run_layout(**kw),
+    "panel.py":            lambda **kw: importlib.import_module("panel").main_func(**kw),
 }
 
+# PORT_MAP менять не нужно — ключи совпадают с JOBS_MAP
 PORT_MAP = {
-    "layout_server.py": variable.ports.get('get_lay'),
-    "display_server.py": variable.ports.get('get_display'),
-    "windows_server.py": variable.ports.get('get_win'),
-    "space_server.py": variable.ports.get('get_space'),
-    "keyboard_server.py": variable.ports.get('get_key')
+    "layout_server.py":   variable.ports.get('get_lay'),
+    "display_server.py":  variable.ports.get('get_display'),
+    "windows_server.py":  variable.ports.get('get_win'),
+    "space_server.py":    variable.ports.get('get_space'),
+    "keyboard_server.py": variable.ports.get('get_key'),
 }
 
 def get_hb_path(script):
@@ -205,7 +208,7 @@ def handle_display_event(data=None):
 def display_worker(stop_event):
     global last_restart_time
     try:
-        client = BaseSocketClient(variable.ports['get_display'], "Watchdog-Display", stop_event, is_json=True)
+        client = socket_client.BaseSocketClient(variable.ports['get_display'], "Watchdog-Display", stop_event, is_json=True)
         client.run_loop(handler=handle_display_event, stop_event=stop_event)
         
         log.info("📡 Поток отслеживания дисплеев подключен")

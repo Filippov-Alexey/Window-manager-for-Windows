@@ -1,9 +1,10 @@
-from socket_client import BaseSocketClient
+from sockets.stream_manager import key_manager
+from sockets.windows_server import bring_window_to_front
+from sockets.socket_client import BaseSocketClient
 from PIL import Image, ImageTk
 from queue import Queue
 from variable import *
 from plugins.alt_tab.variable import *
-from windows_server import bring_window_to_front
 import threading
 import pygetwindow
 import ctypes
@@ -49,9 +50,6 @@ def capture_window(hwnd, title):
         return im
 img=[]
 
-
-
-from stream_manager import key_manager
 class alt_tab:
     def __init__(self, canvas, root, w, rect,stop_event):
         self.root = root

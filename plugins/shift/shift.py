@@ -9,7 +9,7 @@ from functools import lru_cache
 from variable import *
 from variable_def import *
 import logger
-from stream_manager import key_manager, lay_manager
+from sockets.stream_manager import key_manager, lay_manager
 
 log = logger.setup_logging()
 user32 = ctypes.windll.user32

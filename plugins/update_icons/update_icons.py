@@ -1,7 +1,7 @@
-from stream_manager import win_manager
+from sockets.stream_manager import win_manager
 from plugins.update_icons.variable import *
 from variable import *
-from windows_server import bring_window_to_front, extract_icon, extract_icon_from_hicon
+from sockets.windows_server import bring_window_to_front, extract_icon, extract_icon_from_hicon
 from PIL import Image, ImageTk
 import re
 import logger

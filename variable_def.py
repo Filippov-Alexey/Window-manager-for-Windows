@@ -67,31 +67,58 @@ def get_winpos(taskbar_height=RECT+10):
         },
         'max': [M, T, W, H]
     }
+import os
+import subprocess
+
+DETACHED_PROCESS = 0x00000008
+CREATE_NEW_PROCESS_GROUP = 0x00000200
+CREATE_NO_WINDOW = 0x08000000
+
+
+def launch(cmd: str | list[str], hide_window: bool = False) -> None:
+    target = cmd[0] if isinstance(cmd, list) else cmd
+    cwd = os.path.dirname(target) if os.path.isfile(target) else None
+
+    flags = CREATE_NEW_PROCESS_GROUP | (
+        CREATE_NO_WINDOW if hide_window else DETACHED_PROCESS
+    )
+
+    subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=flags,
+        close_fds=True,
+    )
+
 def get_action():
-    from windows_controle import winmove
+    from sockets.windows_controle import winmove
+
     ACTIONS = {
-        'pause':             lambda w, i, out=None: mouse.click('right'),
-        'left_shift+pause':  lambda w, i, out=None: mouse.click('right'),
+        'pause':                lambda w, i, out=None: mouse.click('right'),
+        'left_shift+pause':     lambda w, i, out=None: mouse.click('right'),
         'left_win+arrow_right': lambda w, i, out=None: winmove('right', w, i),
         'left_win+arrow_left':  lambda w, i, out=None: winmove('left', w, i),
         'left_win+arrow_up':    lambda w, i, out=None: winmove('up', w, i),
         'left_win+arrow_down':  lambda w, i, out=None: winmove('down', w, i),
         'left_win+delete':      lambda w, i, out=None: w.close() if w else None,
-        'left_win+p':           lambda w, i: subprocess.run([components['tools']['press'], 'left_win+p']),
-        'left_win+v':           lambda w, i: subprocess.run([components['tools']['press'], 'left_win+v']),
-        'left_win+r':           lambda w, i: subprocess.run([components['tools']['press'], 'left_win+r']),
-        'left_win+e':           lambda w, i: subprocess.run([components['tools']['press'], 'left_win+e']),
-        'left_win+x':           lambda w, i: subprocess.run([components['tools']['press'], 'left_win+x']),
-        'left_win+o':           lambda w, i: subprocess.run(['O:\\program\\Obsidian\\Obsidian.exe']),
-        'left_win+w':           lambda w, i: subprocess.run(["C:\\Users\\alexey\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe"]),
-        'shift+ctrl+z':lambda w, i: subprocess.run('D:\\winpanbat\\cc\\zn.bat'),
-        'shift+ctrl+v':lambda w, i: subprocess.run('D:\\winpanbat\\cc\\vk.bat'),
-        'shift+ctrl+o':lambda w, i: subprocess.run('D:\\winpanbat\\cc\\ok.bat'),
-        'shift+ctrl+y':lambda w, i: subprocess.run('D:\\winpanbat\\cc\\yt.bat'),
-        'shift+ctrl+b':lambda w, i: subprocess.run('D:\\winpanbat\\cc\\bo.bat'),
-        'shift+ctrl+r':lambda w, i: subprocess.run('D:\\winpanbat\\cc\\rt.bat'),
-        'shift+ctrl+t':lambda w, i: subprocess.run('D:\\winpanbat\\cc\\tg.bat'),
-        'shift+ctrl+k':lambda w, i: subprocess.run('D:\\winpanbat\\cc\\kl.bat'),
-        'shift+ctrl+page_down':lambda w, i: subprocess.run('D:\\winpanbat\\startsnandart.bat') 
+        'left_win+p':           lambda w, i: launch([components['tools']['press'], 'left_win+p'], hide_window=True),
+        'left_win+v':           lambda w, i: launch([components['tools']['press'], 'left_win+v'], hide_window=True),
+        'left_win+r':           lambda w, i: launch([components['tools']['press'], 'left_win+r'], hide_window=True),
+        'left_win+e':           lambda w, i: launch([components['tools']['press'], 'left_win+e'], hide_window=True),
+        'left_win+x':           lambda w, i: launch([components['tools']['press'], 'left_win+x'], hide_window=True),
+        'left_win+o':           lambda w, i: launch(r'O:\program\Obsidian\Obsidian.exe'),
+        'left_win+w':           lambda w, i: launch(r'C:\Users\alexey\AppData\Local\Programs\Microsoft VS Code\Code.exe'),
+        'shift+ctrl+z':         lambda w, i: launch(r'D:\winpanbat\cc\zn.bat', hide_window=True),
+        'shift+ctrl+v':         lambda w, i: launch(r'D:\winpanbat\cc\vk.bat', hide_window=True),
+        'shift+ctrl+o':         lambda w, i: launch(r'D:\winpanbat\cc\ok.bat', hide_window=True),
+        'shift+ctrl+y':         lambda w, i: launch(r'D:\winpanbat\cc\yt.bat', hide_window=True),
+        'shift+ctrl+b':         lambda w, i: launch(r'D:\winpanbat\cc\bo.bat', hide_window=True),
+        'shift+ctrl+r':         lambda w, i: launch(r'D:\winpanbat\cc\rt.bat', hide_window=True),
+        'shift+ctrl+t':         lambda w, i: launch(r'D:\winpanbat\cc\tg.bat', hide_window=True),
+        'shift+ctrl+k':         lambda w, i: launch(r'D:\winpanbat\cc\kl.bat', hide_window=True),
+        'shift+ctrl+page_down': lambda w, i: launch(r'D:\winpanbat\startsnandart.bat', hide_window=True),
     }
     return ACTIONS

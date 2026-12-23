@@ -1,11 +1,9 @@
-from socket_client import BaseSocketClient
 from plugins.update_status.variable import *
 from variable_def import *
 import subprocess
 import ujson
 import time
 import threading
-import variable
 import logger
 import queue
 log=logger.setup_logging()
@@ -58,7 +56,7 @@ def update_texts(canvas, w, RECT):
 lest_option=''
 last_layout=None
 CREATE_NO_WINDOW = 0x08000000 if os.name == 'nt' else 0
-from stream_manager import key_manager, lay_manager, space_manager
+from sockets.stream_manager import key_manager, lay_manager, space_manager
 
 class update_status:
     def __init__(self, canvas, root, RECT, w, stop_event):

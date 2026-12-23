@@ -10,7 +10,7 @@ import logger
 
 log=logger.setup_logging()
 log.info('run')
-from stream_manager import win_manager
+from sockets import stream_manager
 log.info(os.getpid())
 def load_plugins():
     plugins = []
@@ -143,7 +143,7 @@ def main_func(stop_event):
             root.destroy()
         else:
             root.after(500, check_stop)
-    win_manager.subscribe(process_windows_data)
+    stream_manager.win_manager.subscribe(process_windows_data)
 
     set_taskbar_visible(False)
     color = "#220294" 
